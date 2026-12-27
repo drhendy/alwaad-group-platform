@@ -103,6 +103,45 @@ insert into public.admins (email) values ('drhendy1@gmail.com') on conflict (ema
 update public.profiles set role = 'admin', status = 'active', permissions = public.default_permissions('admin')
 where lower(email) in (select lower(email) from public.admins);
 
+create or replace function public.guard_product_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_admin() then new.updated_at := now(); return new; end if;
+  -- نقص المخزون وعدّاد المبيعات التلقائيان بعد تسجيل بيعة: مسموحان لمن يسجل مبيعات
+  if public.has_permission('record_sale')
+     and new.name is not distinct from old.name and new.brand is not distinct from old.brand
+     and new.category is not distinct from old.category and new.description is not distinct from old.description
+     and new.price is not distinct from old.price and new.compare_at_price is not distinct from old.compare_at_price
+     and new.image_url is not distinct from old.image_url and new.source_url is not distinct from old.source_url
+     and new.is_published is not distinct from old.is_published and new.is_featured is not distinct from old.is_featured then
+    new.created_by := old.created_by; new.created_at := old.created_at; new.updated_at := now();
+    return new;
+  end if;
+  if (new.price is distinct from old.price or new.compare_at_price is distinct from old.compare_at_price)
+     and not public.has_permission('edit_price') then
+    raise exception 'ليس لديك صلاحية تعديل السعر';
+  end if;
+  if new.is_published is distinct from old.is_published and not public.has_permission('publish_product') then
+    raise exception 'ليس لديك صلاحية نشر أو إخفاء المنتجات';
+  end if;
+  if new.image_url is distinct from old.image_url and not public.has_permission('upload_images') then
+    raise exception 'ليس لديك صلاحية تحميل أو تغيير الصور';
+  end if;
+  if (new.name is distinct from old.name or new.brand is distinct from old.brand
+      or new.category is distinct from old.category or new.description is distinct from old.description
+      or new.stock is distinct from old.stock or new.source_url is distinct from old.source_url
+      or new.is_featured is distinct from old.is_featured)
+     and not public.has_permission('edit_product') then
+    raise exception 'ليس لديك صلاحية تعديل بيانات المنتج';
+  end if;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+
 -- 5) حماية تعديل المنتج على مستوى الصف: السعر والنشر والصورة كلٌّ بصلاحيته
 drop trigger if exists guard_product_update_trigger on public.products;
 create trigger guard_product_update_trigger before update on public.products
@@ -143,44 +182,6 @@ create trigger apply_sale_stock_trigger after insert on public.sales
   for each row execute function public.apply_sale_stock();
 
 -- نقص المخزون التلقائي بعد البيعة مستثنى داخل الحارس لمن له صلاحية تسجيل بيعة.
-create or replace function public.guard_product_update()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if public.is_admin() then new.updated_at := now(); return new; end if;
-  -- نقص المخزون وعدّاد المبيعات التلقائيان بعد تسجيل بيعة: مسموحان لمن يسجل مبيعات
-  if public.has_permission('record_sale')
-     and new.name is not distinct from old.name and new.brand is not distinct from old.brand
-     and new.category is not distinct from old.category and new.description is not distinct from old.description
-     and new.price is not distinct from old.price and new.compare_at_price is not distinct from old.compare_at_price
-     and new.image_url is not distinct from old.image_url and new.source_url is not distinct from old.source_url
-     and new.is_published is not distinct from old.is_published and new.is_featured is not distinct from old.is_featured then
-    new.created_by := old.created_by; new.created_at := old.created_at; new.updated_at := now();
-    return new;
-  end if;
-  if (new.price is distinct from old.price or new.compare_at_price is distinct from old.compare_at_price)
-     and not public.has_permission('edit_price') then
-    raise exception 'ليس لديك صلاحية تعديل السعر';
-  end if;
-  if new.is_published is distinct from old.is_published and not public.has_permission('publish_product') then
-    raise exception 'ليس لديك صلاحية نشر أو إخفاء المنتجات';
-  end if;
-  if new.image_url is distinct from old.image_url and not public.has_permission('upload_images') then
-    raise exception 'ليس لديك صلاحية تحميل أو تغيير الصور';
-  end if;
-  if (new.name is distinct from old.name or new.brand is distinct from old.brand
-      or new.category is distinct from old.category or new.description is distinct from old.description
-      or new.stock is distinct from old.stock or new.source_url is distinct from old.source_url
-      or new.is_featured is distinct from old.is_featured)
-     and not public.has_permission('edit_product') then
-    raise exception 'ليس لديك صلاحية تعديل بيانات المنتج';
-  end if;
-  new.created_by := old.created_by;
-  new.created_at := old.created_at;
-  new.updated_at := now();
-  return new;
-end;
-$$;
-
 -- 7) سياسات RLS
 alter table public.profiles enable row level security;
 alter table public.admins enable row level security;

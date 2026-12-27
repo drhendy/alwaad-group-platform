@@ -257,3 +257,9 @@ drop policy if exists "admin delete product images" on storage.objects;
 drop policy if exists "delete product images by permission" on storage.objects;
 create policy "delete product images by permission" on storage.objects for delete
   using (bucket_id = 'product-images' and (public.has_permission('upload_images') or public.has_permission('delete_product')));
+
+-- منح صلاحيات الجداول (RLS يحكم الصفوف؛ بدونها الزائر لا يقرأ المنتجات)
+grant select on public.products to anon, authenticated;
+grant select, insert, update, delete on public.products to authenticated;
+grant select, insert, update, delete on public.sales, public.product_private, public.profiles to authenticated;
+grant select on public.admins to authenticated;

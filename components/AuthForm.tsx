@@ -9,7 +9,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     const sb = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     if (mode === "signup") {
       const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/auth/callback` } });
-      setMsg(error ? error.message : "تم إنشاء الحساب. لو وصلك بريد تأكيد، فعّله ثم سجّل دخولك.");
+      setMsg(error ? error.message : "تم إنشاء الحساب كمستخدم عادي. لو وصلك بريد تأكيد، فعّله ثم سجّل دخولك.");
     } else {
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) setMsg(error.message);
@@ -20,6 +20,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <div className="mx-auto max-w-md rounded-3xl border bg-white p-6 shadow-sm">
       <h1 className="text-2xl font-extrabold text-brand-deep">{mode === "login" ? "تسجيل الدخول" : "إنشاء حساب"}</h1>
+      {mode === "signup" && <p className="mt-3 rounded-xl bg-sky-50 p-3 text-sm leading-6 text-sky-900">إنشاء الحساب للشراء كمستخدم عادي. حسابات فريق العمل (مدير مبيعات أو مندوب) يفعّلها الأدمن بنفسه بعد إنشاء الحساب.</p>}
       {!configured && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">الحسابات هتتفعّل بعد توصيل قاعدة بيانات المتجر (Supabase) من إدارة المنصة.</p>}
       <form onSubmit={submit} className="mt-5 space-y-3">
         <input required type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="البريد الإلكتروني" className="w-full rounded-lg border px-3 py-2.5 text-left" />

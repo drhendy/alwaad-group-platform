@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState } from "react"; import { createBrowserClient } from "@supabase/ssr";
 import { CATEGORIES, categoryName } from "@/lib/categories"; import { egp } from "@/lib/format";
-import type { Product, Sale } from "@/lib/types";
+import type { Order, Product, Sale } from "@/lib/types";
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, whatsappLink, type OrderStatus } from "@/lib/orders";
 import {
   PERMISSION_KEYS, PERMISSION_LABELS, ROLE_LABELS, defaultPermissions, normalizePermissions,
   type Access, type PermissionKey, type Permissions, type Profile, type Role,
@@ -10,11 +11,12 @@ import {
 const empty = { name: "", brand: "", category: "large-appliances", description: "", price: "", compare_at_price: "", cost: "", stock: "1", image_url: "", source_url: "", is_published: true, is_featured: false };
 type Form = typeof empty;
 
-export default function AdminClient({ initialProducts, initialSales, initialUsers, access, roleLabel }:
-  { initialProducts: Product[]; initialSales: Sale[]; initialUsers: Profile[]; access: Access; roleLabel: string }) {
+export default function AdminClient({ initialProducts, initialSales, initialUsers, initialOrders, access, roleLabel }:
+  { initialProducts: Product[]; initialSales: Sale[]; initialUsers: Profile[]; initialOrders: Order[]; access: Access; roleLabel: string }) {
   const can = (k: PermissionKey) => access.isAdmin || access.permissions[k];
   const [products, setProducts] = useState(initialProducts);
   const [sales, setSales] = useState(initialSales);
+  const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [users, setUsers] = useState<Profile[]>(initialUsers.map((u) => ({ ...u, permissions: normalizePermissions(u.permissions, u.role) })));
   const [form, setForm] = useState<Form>(empty);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -73,6 +75,22 @@ export default function AdminClient({ initialProducts, initialSales, initialUser
     setBusy(false);
   }
 
+  async function changeOrderStatus(o: Order, status: OrderStatus) {
+    setBusy(true); setMsg("");
+    const res = await fetch("/api/admin/orders", { method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: o.id, status }) });
+    const data = await res.json();
+    if (!res.ok) setMsg(data.error ?? "تعذر تحديث حالة الطلب");
+    else {
+      setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status } : x))
+        .sort((a, b) => (a.status === "new" ? 0 : 1) - (b.status === "new" ? 0 : 1) ||
+          String(b.created_at).localeCompare(String(a.created_at))));
+      setMsg(`طلب ${o.order_number} بقى «${ORDER_STATUS_LABELS[status]}» ✅`);
+    }
+    setBusy(false);
+  }
+  const newOrders = orders.filter((o) => o.status === "new").length;
+
   // إدارة المستخدمين (أدمن فقط)
   function patchUser(id: string, patch: Partial<Profile>) {
     setUsers((list) => list.map((u) => (u.user_id === id ? { ...u, ...patch } : u)));
@@ -100,6 +118,7 @@ export default function AdminClient({ initialProducts, initialSales, initialUser
   const showProductForm = can("create_product") || (editingId !== null && (can("edit_product") || can("edit_price") || can("publish_product")));
   const showProducts = ["create_product","edit_product","edit_price","delete_product","publish_product","record_sale","export_reports"].some((k) => can(k as PermissionKey));
   const stats: [string, string | number][] = [];
+  if (can("manage_orders")) stats.push(["طلبات جديدة", newOrders]);
   if (showProducts) stats.push(["منتجات", products.length], ["منشورة", products.filter((p) => p.is_published).length]);
   if (can("view_sales")) stats.push(["مبيعات الشهر", egp(monthRevenue)]);
   if (can("view_sales") && can("view_cost")) stats.push(["ربح الشهر", egp(monthProfit)]);
@@ -117,6 +136,45 @@ export default function AdminClient({ initialProducts, initialSales, initialUser
           {stats.map(([label, value]) => (
             <div key={label} className="rounded-2xl border bg-white p-4 shadow-sm"><p className="text-sm text-gray-500">{label}</p><p className="mt-1 text-xl font-extrabold text-brand-deep">{value}</p></div>
           ))}
+        </section>
+      )}
+
+
+      {can("manage_orders") && (
+        <section className="rounded-3xl border bg-white p-5 shadow-sm">
+          <h2 className="flex items-center gap-2 font-extrabold">طلبات العملاء
+            {newOrders > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-extrabold text-white">{newOrders} جديد</span>}
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">الطلبات الجديدة الأول. اتصل بالعميل أو كلّمه واتساب لتأكيد الطلب والسعر النهائي والتوصيل، وبعدين حدّث الحالة.</p>
+          {orders.length === 0 ? <p className="mt-3 text-sm text-gray-500">لا طلبات بعد. أول ما عميل يعمل إتمام طلب هيظهر هنا.</p> : (
+            <div className="mt-4 space-y-4">
+              {orders.map((o) => (
+                <div key={o.id} className={`rounded-2xl border p-4 ${o.status === "new" ? "border-red-200 bg-red-50/40" : ""}`}>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <b dir="ltr">{o.order_number}</b>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${o.status === "new" ? "bg-red-600 text-white" : "bg-gray-100"}`}>{ORDER_STATUS_LABELS[o.status]}</span>
+                    <span className="text-xs text-gray-400">{String(o.created_at).slice(0, 16).replace("T", " ")}</span>
+                    <b className="mr-auto text-brand-deep">{egp(Number(o.total))}</b>
+                  </div>
+                  <p className="mt-2 text-sm"><b>{o.customer_name}</b> · {o.governorate} · {o.address}</p>
+                  <p className="mt-1 text-sm text-gray-600">الموبايل: <span dir="ltr">{o.phone}</span>{o.whatsapp && o.whatsapp !== o.phone ? <> · واتساب: <span dir="ltr">{o.whatsapp}</span></> : null}</p>
+                  {o.notes && <p className="mt-1 text-sm text-gray-600">ملاحظات: {o.notes}</p>}
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {(o.items ?? []).map((it) => (
+                      <li key={it.id} className="flex flex-wrap gap-2"><span className="flex-1">{it.product_name} × {it.quantity}</span><span>{egp(Number(it.unit_price))} للوحدة</span><b>{egp(Number(it.line_total))}</b></li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a href={`tel:+20${o.phone.replace(/^0/, "")}`} className="rounded-lg bg-brand-blue px-4 py-2 text-sm font-extrabold text-white">📞 اتصال</a>
+                    <a href={whatsappLink(o.whatsapp || o.phone)} target="_blank" className="rounded-lg bg-green-600 px-4 py-2 text-sm font-extrabold text-white">واتساب</a>
+                    <select disabled={busy} value={o.status} onChange={(e) => changeOrderStatus(o, e.target.value as OrderStatus)} className="rounded-lg border px-3 py-2 text-sm font-bold">
+                      {ORDER_STATUSES.map((st) => <option key={st} value={st}>{ORDER_STATUS_LABELS[st]}</option>)}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

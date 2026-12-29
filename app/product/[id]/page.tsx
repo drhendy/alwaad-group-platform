@@ -17,7 +17,7 @@ export default async function ProductPage({ params }: { params: { id: string } }
         <p className="mt-2 text-sm font-semibold">{product.stock > 0 ? `✅ متوفر (${product.stock})` : "❌ غير متوفر حاليًا"}</p>
         {product.description && <div className="mt-4 whitespace-pre-line rounded-2xl bg-gray-50 p-4 text-sm leading-7 text-gray-700">{product.description}</div>}
         <AddToCartButton product={product} className="mt-5 w-full py-3 text-base" />
-        <p className="mt-3 text-center text-xs text-gray-500">إتمام الشراء والدفع هيتفعّل قريبًا بخطة المتجر.</p>
+        <p className="mt-3 text-center text-xs text-gray-500">ضيفه للسلة واعمل إتمام طلب، وفريق المتجر هيتواصل معاك للتأكيد — مفيش دفع إلكتروني.</p>
       </div>
     </div>
   );

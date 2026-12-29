@@ -3,7 +3,7 @@
 export type Role = "admin" | "sales_manager" | "delegate" | "customer";
 export type PermissionKey =
   | "create_product" | "edit_product" | "edit_price" | "delete_product" | "publish_product"
-  | "upload_images" | "record_sale" | "view_sales" | "export_reports" | "view_cost" | "manage_users";
+  | "upload_images" | "record_sale" | "view_sales" | "export_reports" | "view_cost" | "manage_orders" | "manage_users";
 export type Permissions = Record<PermissionKey, boolean>;
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
@@ -17,6 +17,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   view_sales: "عرض المبيعات",
   export_reports: "استخراج تقارير (CSV)",
   view_cost: "رؤية وتعديل التكلفة الداخلية",
+  manage_orders: "إدارة طلبات العملاء والتواصل معهم",
   manage_users: "إدارة المستخدمين والصلاحيات (أدمن فقط)",
 };
 export const PERMISSION_KEYS = Object.keys(PERMISSION_LABELS) as PermissionKey[];
@@ -33,7 +34,7 @@ export function defaultPermissions(role: Role): Permissions {
   const p = none();
   if (role === "admin") { PERMISSION_KEYS.forEach((k) => (p[k] = true)); return p; }
   if (role === "sales_manager") {
-    ["create_product","edit_product","edit_price","delete_product","publish_product","upload_images","record_sale","view_sales","export_reports","view_cost"]
+    ["create_product","edit_product","edit_price","delete_product","publish_product","upload_images","record_sale","view_sales","export_reports","view_cost","manage_orders"]
       .forEach((k) => (p[k as PermissionKey] = true));
     return p;
   }

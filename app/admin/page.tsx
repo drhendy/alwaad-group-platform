@@ -2,7 +2,7 @@ import Link from "next/link";
 import { authConfigured, getAccess, getAuthServerClient, getCurrentUser } from "@/lib/auth";
 import { hasPerm, isStaff, ROLE_LABELS, type Profile } from "@/lib/permissions";
 import AdminClient from "./AdminClient";
-import type { Product, Sale } from "@/lib/types";
+import type { Order, Product, Sale } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   if (!authConfigured()) return (
@@ -32,12 +32,18 @@ export default async function AdminPage() {
   const { access } = ctx;
   const sb = getAuthServerClient()!;
   const canProducts = ["create_product","edit_product","edit_price","delete_product","publish_product","record_sale","export_reports"].some((k) => hasPerm(access, k as never));
-  const [{ data: products }, { data: sales }, { data: privates }, { data: profiles }] = await Promise.all([
+  const [{ data: products }, { data: sales }, { data: privates }, { data: profiles }, { data: orders }] = await Promise.all([
     canProducts ? sb.from("products").select("*").order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     hasPerm(access, "view_sales") ? sb.from("sales").select("*").order("sold_at", { ascending: false }) : Promise.resolve({ data: [] }),
     hasPerm(access, "view_cost") ? sb.from("product_private").select("*") : Promise.resolve({ data: [] }),
     access.isAdmin ? sb.from("profiles").select("*").order("created_at", { ascending: true }) : Promise.resolve({ data: [] }),
+    hasPerm(access, "manage_orders")
+      ? sb.from("orders").select("*, items:order_items(*)").order("created_at", { ascending: false }).limit(200)
+      : Promise.resolve({ data: [] }),
   ]);
+  const sortedOrders = ((orders ?? []) as Order[]).sort((a, b) =>
+    (a.status === "new" ? 0 : 1) - (b.status === "new" ? 0 : 1) ||
+    String(b.created_at).localeCompare(String(a.created_at)));
   const costById = new Map(((privates ?? []) as { product_id: string; cost: number }[]).map((r) => [r.product_id, Number(r.cost)]));
   const merged = ((products ?? []) as Record<string, unknown>[]).map((p) => ({ ...p, cost: costById.get(String(p.id)) ?? 0 })) as Product[];
   return (
@@ -45,6 +51,7 @@ export default async function AdminPage() {
       initialProducts={merged}
       initialSales={(sales ?? []) as Sale[]}
       initialUsers={(profiles ?? []) as Profile[]}
+      initialOrders={sortedOrders}
       access={access}
       roleLabel={ROLE_LABELS[access.role]}
     />

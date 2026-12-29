@@ -9,3 +9,5 @@ export type Sale = {
   unit_price: number; unit_cost: number; total: number; profit: number;
   sold_at: string; notes: string | null; created_at: string;
 };
+export type { Role, PermissionKey, Permissions, Profile, Access } from "./permissions";
+export type { Order, OrderItem, OrderStatus } from "./orders";
